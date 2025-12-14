@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skwela Alert</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @keyframes confetti-fall {
+            to { transform: translateY(100vh) rotate(360deg); }
+        }
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+            animation: confetti-fall 3s linear infinite;
+        }
+        @keyframes balloon-float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+        }
+        .balloon {
+            animation: balloon-float 3s ease-in-out infinite;
+        }
+        @keyframes sparkle {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(1.2); }
+        }
+        .sparkle {
+            animation: sparkle 1.5s ease-in-out infinite;
+        }
+        @keyframes dance {
+            0%, 100% { transform: rotate(-10deg) translateY(0px); }
+            25% { transform: rotate(10deg) translateY(-10px); }
+            50% { transform: rotate(-10deg) translateY(0px); }
+            75% { transform: rotate(10deg) translateY(-10px); }
+        }
+        .dance {
+            animation: dance 0.6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+    <header class="bg-white shadow-md">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center cursor-pointer" onclick="goHome()">
+                <svg class="w-8 h-8 text-red-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                </svg>
+                <h1 class="text-2xl font-bold text-gray-800">Skwela Alert</h1>
+            </div>
+            <nav class="flex gap-4" id="nav"></nav>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-8" id="app"></main>
+
+    <script>
+        const SUPABASE_URL = 'https://wnxspmatugefemgvfqow.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndueHNwbWF0dWdlZmVtZ3ZmcW93Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU2MzY2MzQsImV4cCI6MjA4MTIxMjYzNH0.xCSVjtE0-SSPs2Yl0kq2XIi9-Xb-4t4t-BOCMDK0erM';
+        
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let state = {
+            page: 'home',
+            user: null,
+            admin: false,
+            users: [],
+            posts: [],
+            announcements: [],
+            showBirthdayGreeting: false
+        };
+
+        async function init() {
+            await loadData();
+            render();
+        }
+
+        async function loadData() {
+            const stored = localStorage.getItem('skwelaData');
+            if (stored) {
+                const data = JSON.parse(stored);
+                state.users = data.users || [];
+                state.posts = data.posts || [];
+                state.announcements = data.announcements || [];
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('skwelaData', JSON.stringify({
+                users: state.users,
+                posts: state.posts,
+                announcements: state.announcements
+            }));
+        }
+
+        function createConfetti() {
+            const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1', '#f9ca24', '#6c5ce7', '#fd79a8'];
+            for (let i = 0; i < 50; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.className = 'confetti';
+                    confetti.style.left = Math.random() * 100 + '%';
+                    confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    confetti.style.animationDelay = Math.random() * 3 + 's';
+                    confetti.style.animationDuration = (Math.random() * 2 + 3) + 's';
+                    document.body.appendChild(confetti);
+                    setTimeout(() => confetti.remove(), 6000);
+                }, i * 30);
+            }
+        }
+
+        function goHome() {
+            if (!state.user) {
+                state.page = 'home';
+                render();
+            }
+        }
+
+        function goTo(page) {
+            state.page = page;
+            render();
+        }
+
+        function logout() {
+            state.user = null;
+            state.admin = false;
+            state.page = 'home';
+            state.showBirthdayGreeting = false;
+            render();
+        }
+
+        function render() {
+            renderNav();
+            renderPage();
+        }
+
+        function renderNav() {
+            const nav = document.getElementById('nav');
+            if (!state.user) {
+                nav.innerHTML = `
+                    <button onclick="goTo('signup')" class="text-blue-600 hover:text-blue-800 font-medium">Sign Up</button>
+                    <button onclick="goTo('login')" class="text-blue-600 hover:text-blue-800 font-medium">Login</button>
+                    <button onclick="goTo('admin')" class="text-red-600 hover:text-red-800 font-medium">Admin</button>
+                `;
+            } else {
+                nav.innerHTML = `
+                    <button onclick="goTo('${state.admin ? 'adminDash' : 'dashboard'}')" class="text-blue-600 hover:text-blue-800 font-medium">Dashboard</button>
+                    <button onclick="logout()" class="text-red-600 hover:text-red-800 font-medium">Logout</button>
+                `;
+            }
+        }
+
+        function renderPage() {
+            const app = document.getElementById('app');
+            if (state.page === 'home') app.innerHTML = pageHome();
+            else if (state.page === 'signup') app.innerHTML = pageSignup();
+            else if (state.page === 'login') app.innerHTML = pageLogin();
+            else if (state.page === 'admin') app.innerHTML = pageAdmin();
+            else if (state.page === 'dashboard') app.innerHTML = pageDashboard();
+            else if (state.page === 'adminDash') app.innerHTML = pageAdminDash();
+        }
+
+        function pageHome() {
+            return `
+                <div class="text-center py-16">
+                    <svg class="w-24 h-24 text-red-600 mx-auto mb-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <h2 class="text-4xl font-bold text-gray-800 mb-4">Skwela Alert</h2>
+                    <p class="text-xl text-gray-600 mb-8">Connect, Share, and Stay Informed</p>
+                    <button onclick="goTo('signup')" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-semibold mr-4">Get Started</button>
+                    <button onclick="goTo('login')" class="bg-white hover:bg-gray-50 text-blue-600 px-8 py-3 rounded-lg font-semibold border-2 border-blue-600">Login</button>
+                </div>
+            `;
+        }
+
+        function pageSignup() {
+            return `
+                <div class="max-w-md mx-auto bg-white rounded-xl shadow-lg p-8">
+                    <h2 class="text-2xl font-bold mb-6">Student Sign Up</h2>
+                    <input type="text" id="name" placeholder="Full Name" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <input type="text" id="studentId" placeholder="Student ID" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <input type="email" id="email" placeholder="Email" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <input type="tel" id="phone" placeholder="Phone" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <label class="flex items-center mb-4 cursor-pointer">
+                        <input type="checkbox" id="agree" class="mr-2">
+                        <span class="text-sm">I agree to the Data Privacy Act of 2012</span>
+                    </label>
+                    <button onclick="handleSignup()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-semibold">Create Account</button>
+                </div>
+            `;
+        }
+
+        function pageLogin() {
+            return `
+                <div class="max-w-md mx-auto bg-white rounded-xl shadow-lg p-8">
+                    <h2 class="text-2xl font-bold mb-6">Login</h2>
+                    <input type="text" id="loginId" placeholder="Student ID or Email" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <button onclick="handleLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-semibold">Login</button>
+                </div>
+            `;
+        }
+
+        function pageAdmin() {
+            return `
+                <div class="max-w-md mx-auto bg-white rounded-xl shadow-lg p-8">
+                    <h2 class="text-2xl font-bold mb-6 text-center">Admin Login</h2>
+                    <div class="bg-yellow-50 p-3 rounded mb-4 text-sm">Demo: <strong>admin</strong> / <strong>admin123</strong></div>
+                    <input type="text" id="adminUser" placeholder="Username" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <input type="password" id="adminPass" placeholder="Password" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <button onclick="handleAdmin()" class="w-full bg-red-600 hover:bg-red-700 text-white py-3 rounded-lg font-semibold">Login</button>
+                </div>
+            `;
+        }
+
+        function pageDashboard() {
+            const birthdayBanner = `
+                <div class="bg-gradient-to-r from-pink-400 via-purple-400 to-pink-500 rounded-3xl shadow-2xl p-12 mb-6 text-white text-center relative overflow-hidden">
+                    <div class="absolute top-4 left-4 text-5xl balloon">🎈</div>
+                    <div class="absolute top-4 right-4 text-5xl balloon" style="animation-delay: 0.5s;">🎈</div>
+                    <div class="absolute bottom-4 left-8 text-5xl balloon" style="animation-delay: 1s;">🎊</div>
+                    <div class="absolute bottom-4 right-8 text-5xl balloon" style="animation-delay: 1.5s;">🎉</div>
+                    <div class="absolute top-1/2 left-8 text-4xl sparkle">✨</div>
+                    <div class="absolute top-1/3 right-8 text-4xl sparkle" style="animation-delay: 0.7s;">💖</div>
+                    
+                    <div class="relative z-10">
+                        <div class="text-7xl mb-6">🎂 🎉 🎊 ✨ 🎁</div>
+                        
+                        <!-- Angel Nicole's Photo -->
+                        <div class="flex justify-center mb-8">
+                            <div class="relative w-64 h-64">
+                                <div class="absolute inset-0 bg-gradient-to-r from-pink-300 via-purple-300 to-pink-300 rounded-full blur-2xl opacity-75 animate-pulse"></div>
+                                <div class="relative w-64 h-64 rounded-full overflow-hidden border-8 border-white shadow-2xl bg-white">
+                                    <img src="https://raw.githubusercontent.com/jtiu53163-ship-it/Pic/main/ebc11624-4419-4f3f-8b7e-997b59ccba52.jpg" 
+                                         alt="Angel Nicole" 
+                                         class="w-full h-full object-cover"
+                                         onerror="this.parentElement.innerHTML='<div class=\'w-full h-full flex items-center justify-center bg-gradient-to-br from-pink-200 to-purple-200\'><div class=\'text-9xl dance\'>😺</div></div>'">
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <h2 class="text-5xl font-bold mb-4">🎉 Happy 20th Birthday lolovee 🎉</h2>
+                        <h3 class="text-4xl font-bold mb-6">✨ Angel Nicole ✨</h3>
+                        <p class="text-3xl mb-4">🌟 tigulang nagyud kaaaa 🌟</p>
+                        <p class="text-3xl mb-6">💝 Iloveyousomuchhhhh poooo 💝</p>
+                        <div class="text-7xl mb-4">🎊 🎁 🎂 🎵 🎀</div>
+                        <div class="text-6xl">🌸 💕 🦋 🌈 ⭐</div>
+                    </div>
+                </div>
+            `;
+
+            return birthdayBanner;
+        }
+
+        function pageAdminDash() {
+            return `
+                <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+                    <h2 class="text-2xl font-bold">🛡️ Admin Dashboard</h2>
+                </div>
+                <div class="grid md:grid-cols-3 gap-6 mb-6">
+                    <div class="bg-white rounded-xl shadow-lg p-6"><p class="text-sm text-gray-600">Users</p><p class="text-3xl font-bold">${state.users.length}</p></div>
+                    <div class="bg-white rounded-xl shadow-lg p-6"><p class="text-sm text-gray-600">Posts</p><p class="text-3xl font-bold">${state.posts.length}</p></div>
+                    <div class="bg-white rounded-xl shadow-lg p-6"><p class="text-sm text-gray-600">Announcements</p><p class="text-3xl font-bold">${state.announcements.length}</p></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
+                    <h3 class="text-xl font-bold mb-4">Post Announcement</h3>
+                    <input type="text" id="title" placeholder="Title" class="w-full px-4 py-2 border rounded-lg mb-4">
+                    <textarea id="msg" placeholder="Message" class="w-full px-4 py-2 border rounded-lg mb-4 h-24"></textarea>
+                    <button onclick="postAnnouncement()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold">📢 Send to All</button>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-xl font-bold mb-4">All Posts</h3>
+                    ${state.posts.length === 0 ? '<p class="text-gray-500 text-center py-8">No posts yet.</p>' : state.posts.map(p => `
+                        <div class="border rounded-xl p-6 mb-4">
+                            <div class="flex justify-between items-start mb-4">
+                                <div>
+                                    <p class="font-semibold">${p.author_name}</p>
+                                    <p class="text-xs text-gray-500">${new Date(p.created_at).toLocaleString()}</p>
+                                </div>
+                                <button onclick="deletePost('${p.id}')" class="text-red-600 text-sm">Delete</button>
+                            </div>
+                            <p>${p.content}</p>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        async function handleSignup() {
+            const name = document.getElementById('name').value.trim();
+            const studentId = document.getElementById('studentId').value.trim();
+            const email = document.getElementById('email').value.trim();
+            const phone = document.getElementById('phone').value.trim();
+            const agreed = document.getElementById('agree').checked;
+
+            if (!agreed) return alert('Please agree to Data Privacy Act');
+            if (!name || !studentId || !email || !phone) return alert('Fill all fields');
+
+            const newUser = {
+                id: Date.now().toString(),
+                name,
+                student_id: studentId,
+                email,
+                phone,
+                created_at: new Date().toISOString()
+            };
+
+            state.users.push(newUser);
+            saveData();
+            alert('✅ Account created! Please login.');
+            goTo('login');
+        }
+
+        async function handleLogin() {
+            const id = document.getElementById('loginId').value.trim();
+            
+            if (!id) return alert('Please enter your Student ID or Email');
+
+            const user = state.users.find(u => u.student_id === id || u.email === id);
+            
+            if (user) {
+                state.user = user;
+                state.admin = false;
+                state.showBirthdayGreeting = true;
+                createConfetti();
+                goTo('dashboard');
+            } else {
+                alert('User not found. Please sign up first!');
+            }
+        }
+
+        function handleAdmin() {
+            const user = document.getElementById('adminUser').value.trim();
+            const pass = document.getElementById('adminPass').value.trim();
+
+            if (user === 'admin' && pass === 'admin123') {
+                state.user = { name: 'Administrator' };
+                state.admin = true;
+                goTo('adminDash');
+            } else {
+                alert('Invalid admin credentials');
+            }
+        }
+
+        async function createPost() {
+            const content = document.getElementById('postText').value.trim();
+            if (!content) return alert('Write something!');
+
+            const newPost = {
+                id: Date.now().toString(),
+                author_id: state.user.id,
+                author_name: state.user.name,
+                content,
+                likes: 0,
+                created_at: new Date().toISOString()
+            };
+
+            state.posts.unshift(newPost);
+            saveData();
+            render();
+        }
+
+        async function likePost(id) {
+            const post = state.posts.find(p => p.id === id);
+            if (post) {
+                post.likes += 1;
+                render();
+            }
+        }
+
+        async function postAnnouncement() {
+            const title = document.getElementById('title').value.trim();
+            const msg = document.getElementById('msg').value.trim();
+
+            if (!title || !msg) return alert('Fill both fields');
+
+            const newAnnouncement = {
+                id: Date.now().toString(),
+                title,
+                message: msg,
+                created_at: new Date().toISOString()
+            };
+
+            state.announcements.unshift(newAnnouncement);
+            saveData();
+            alert(`📢 Sent to ${state.users.length} users!`);
+            render();
+        }
+
+        async function deletePost(id) {
+            if (!confirm('Delete this post?')) return;
+            state.posts = state.posts.filter(p => p.id !== id);
+            saveData();
+            render();
+        }
+
+        init();
+    </script>
+</body>
+</html>
